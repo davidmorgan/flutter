@@ -615,6 +615,7 @@ class TestFeatureFlags implements FeatureFlags {
     bool? isHcppEnabled,
     this.explicitHcppEnabled,
     this.isToolExtensionsEnabled = false,
+    this.isBuildRunnerEnabled = false,
   }) : isHcppEnabled = isHcppEnabled ?? explicitHcppEnabled ?? false;
 
   @override
@@ -682,6 +683,8 @@ class TestFeatureFlags implements FeatureFlags {
   @override
   final bool isToolExtensionsEnabled;
 
+  final bool isBuildRunnerEnabled;
+
   @override
   bool? explicitSetting(Feature feature) {
     return switch (feature) {
@@ -713,6 +716,7 @@ class TestFeatureFlags implements FeatureFlags {
       recordUse => isRecordUseEnabled,
       hcpp => isHcppEnabled,
       toolExtensionsFeature => isToolExtensionsEnabled,
+      buildRunnerFeature => isBuildRunnerEnabled,
       _ => false,
     };
   }
@@ -740,6 +744,7 @@ class TestFeatureFlags implements FeatureFlags {
     macOSArm64Only,
     hcpp,
     toolExtensionsFeature,
+    buildRunnerFeature,
   ];
 
   @override

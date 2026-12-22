@@ -424,6 +424,9 @@ class HotRunner extends ResidentRunner {
     Duration totalCompileTime = Duration.zero;
     Duration totalLaunchAppTime = Duration.zero;
 
+    // The app might still compile if this fails, so carry on.
+    await buildRunner.run();
+
     final startupTasks = <Future<bool>>[];
     for (final FlutterDevice? device in flutterDevices) {
       // Here we initialize the frontend_server concurrently with the platform
@@ -516,6 +519,8 @@ class HotRunner extends ResidentRunner {
     for (final FlutterDevice device in flutterDevices) {
       await device.prepareHotLaunch(hotRunner: this);
     }
+    // The app might still compile if this fails, so carry on.
+    await buildRunner.run();
     await runSourceGenerators();
     final UpdateFSReport report = await _updateDevFS(
       fullRestart: true,
@@ -888,6 +893,9 @@ class HotRunner extends ResidentRunner {
       final timer = Stopwatch()..start();
 
       // Run source generation if needed.
+      if (!await buildRunner.run()) {
+        return OperationResult(1, 'build_runner failed');
+      }
       await runSourceGenerators();
 
       if (fullRestart) {

@@ -31,6 +31,7 @@ import 'base/time.dart';
 import 'base/utils.dart';
 import 'base/version.dart';
 import 'build_info.dart';
+import 'build_runner.dart';
 import 'build_system/build_system.dart';
 import 'build_system/build_targets.dart';
 import 'build_system/tools/shader_compiler.dart';
@@ -1186,6 +1187,9 @@ abstract class ResidentHandlers {
   /// These are automatically run during hot restart, but can be
   /// triggered manually to see the updated generated code.
   Future<void> runSourceGenerators();
+
+  /// Runs `build_runner` if the app uses it.
+  BuildRunner get buildRunner;
 }
 
 // Shared code between different resident application runners.
@@ -1410,6 +1414,20 @@ abstract class ResidentRunner extends ResidentHandlers {
     Completer<void>? appStartedCompleter,
     bool needsFullRestart = true,
   });
+
+  @override
+  late final buildRunner = BuildRunner(
+    appName: context.projectFactory
+        .fromDirectory(fileSystem.directory(projectRootPath))
+        .manifest
+        .appName,
+    dartBinary: artifacts.getArtifactPath(Artifact.engineDartBinary),
+    enabled: debuggingOptions.buildRunner,
+    logger: logger,
+    packageConfig: fileSystem.file(packagesFilePath),
+    processManager: processManager,
+    projectDirectory: fileSystem.directory(projectRootPath),
+  );
 
   @override
   Future<void> runSourceGenerators() async {
@@ -1792,6 +1810,9 @@ abstract class ResidentRunner extends ResidentHandlers {
       commandHelp.a.print();
       if (isRunningDebug) {
         commandHelp.g.print();
+        if (buildRunner.isUsed) {
+          commandHelp.G.print();
+        }
       }
     }
   }
@@ -2107,7 +2128,14 @@ class TerminalHandler {
       case 'f':
         return residentRunner.debugDumpFocusTree();
       case 'g':
+        await residentRunner.buildRunner.run(evenIfOff: true);
         await residentRunner.runSourceGenerators();
+        return true;
+      case 'G':
+        if (!residentRunner.buildRunner.isUsed) {
+          return false;
+        }
+        residentRunner.buildRunner.toggle();
         return true;
       case 'h':
       case 'H':

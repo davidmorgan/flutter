@@ -14,6 +14,7 @@ import 'package:flutter_tools/src/base/logger.dart';
 import 'package:flutter_tools/src/base/signals.dart';
 import 'package:flutter_tools/src/base/terminal.dart';
 import 'package:flutter_tools/src/build_info.dart';
+import 'package:flutter_tools/src/build_runner.dart';
 import 'package:flutter_tools/src/build_system/tools/shader_compiler.dart';
 import 'package:flutter_tools/src/compile.dart';
 import 'package:flutter_tools/src/convert.dart';
@@ -27,8 +28,10 @@ import 'package:test/fake.dart';
 import 'package:vm_service/vm_service.dart' as vm_service;
 
 import '../src/common.dart';
+import '../src/fake_process_manager.dart';
 import '../src/fake_vm_services.dart';
 import '../src/fakes.dart';
+import '../src/package_config.dart';
 import 'resident_runner_helpers.dart'
     show TestFlutterDeviceContext, TestFlutterDeviceFactoryContext;
 
@@ -234,6 +237,62 @@ void main() {
       await terminalHandler.processTerminalInput('D');
 
       expect(runner.calledDetach, true);
+    });
+
+    group('build_runner', () {
+      late FileSystem fileSystem;
+
+      setUp(() {
+        fileSystem = MemoryFileSystem.test();
+      });
+
+      void writePackageGraph({required List<String> devDependencies}) {
+        writePackageConfigFiles(
+          directory: fileSystem.currentDirectory,
+          mainLibName: 'app',
+          devDependencies: devDependencies,
+        );
+      }
+
+      test('G - toggles build_runner if the app uses it', () async {
+        writePackageGraph(devDependencies: <String>['build_runner']);
+        final TerminalHandler terminalHandler = setUpTerminalHandler(
+          <FakeVmServiceRequest>[],
+          fileSystem: fileSystem,
+        );
+
+        await terminalHandler.processTerminalInput('G');
+        expect(terminalHandler.residentRunner.buildRunner.enabled, isFalse);
+        await terminalHandler.processTerminalInput('G');
+        expect(terminalHandler.residentRunner.buildRunner.enabled, isTrue);
+      });
+
+      test('G - does nothing if the app does not use build_runner', () async {
+        writePackageGraph(devDependencies: <String>[]);
+        final TerminalHandler terminalHandler = setUpTerminalHandler(
+          <FakeVmServiceRequest>[],
+          fileSystem: fileSystem,
+        );
+
+        await terminalHandler.processTerminalInput('G');
+        expect(terminalHandler.residentRunner.buildRunner.enabled, isTrue);
+      });
+
+      test('g - builds even if build_runner is off', () async {
+        writePackageGraph(devDependencies: <String>['build_runner']);
+        final TerminalHandler terminalHandler = setUpTerminalHandler(
+          <FakeVmServiceRequest>[],
+          fileSystem: fileSystem,
+        );
+        final runner = terminalHandler.residentRunner as FakeResidentRunner;
+        runner.buildRunner.enabled = false;
+        runner.processManager.addCommand(
+          const FakeCommand(command: <String>['dart', 'run', 'build_runner', 'build']),
+        );
+
+        await terminalHandler.processTerminalInput('g');
+        expect(runner.processManager, hasNoRemainingExpectations);
+      });
     });
 
     test('h,H,? - printHelp', () async {
@@ -1660,6 +1719,19 @@ class FakeResidentRunner extends ResidentHandlers {
       calledPrint = true;
     }
   }
+
+  final processManager = FakeProcessManager.empty();
+
+  @override
+  late final buildRunner = BuildRunner(
+    appName: 'app',
+    dartBinary: 'dart',
+    enabled: true,
+    logger: logger,
+    packageConfig: fileSystem.file('.dart_tool/package_config.json'),
+    processManager: processManager,
+    projectDirectory: fileSystem.currentDirectory,
+  );
 
   @override
   Future<void> runSourceGenerators() async {}

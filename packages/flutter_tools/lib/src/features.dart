@@ -30,6 +30,7 @@ const allFlutterFeatures = <Feature>[
   macOSArm64Only,
   hcpp,
   toolExtensionsFeature,
+  buildRunnerFeature,
 ];
 
 /// The interface used to determine if a particular [Feature] is enabled.
@@ -354,6 +355,13 @@ const hcpp = Feature(
   master: FeatureChannelSetting(available: true, enabledByDefault: true),
   beta: FeatureChannelSetting(available: true, enabledByDefault: true),
   stable: FeatureChannelSetting(available: true),
+);
+
+/// The [Feature] for running `build_runner` during `flutter run`.
+const buildRunnerFeature = Feature.fullyEnabled(
+  name: 'running build_runner during "flutter run"',
+  configSetting: 'enable-build-runner',
+  environmentOverride: 'FLUTTER_BUILD_RUNNER',
 );
 
 /// Environment variable that disables all tool extensions when set to `'1'`, `'true'`, or `'yes'`.

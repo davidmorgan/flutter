@@ -25,6 +25,7 @@ import 'package:unified_analytics/unified_analytics.dart';
 import 'package:vm_service/vm_service.dart' as vm_service;
 
 import '../src/common.dart';
+import '../src/fake_process_manager.dart';
 import '../src/fakes.dart';
 import '../src/package_config.dart';
 import 'hot_shared.dart';
@@ -197,6 +198,39 @@ name: my_app
         expect(result.isOk, false);
         expect(result.message, 'setupHotRestart failed');
         expect(failingTestingConfig.updateDevFSCompleteCalled, false);
+      });
+
+      test('build_runner failure stops hot reload and hot restart', () async {
+        fileSystem.file('pubspec.yaml').writeAsStringSync('''
+name: my_app
+''');
+        writePackageConfigFiles(
+          directory: fileSystem.currentDirectory,
+          mainLibName: 'my_app',
+          packages: <String, String>{'build_runner': 'build_runner'},
+        );
+        const build = FakeCommand(
+          command: <String>['Artifact.engineDartBinary', 'run', 'build_runner', 'build'],
+          exitCode: 1,
+        );
+        final processManager = FakeProcessManager.list(<FakeCommand>[build, build]);
+        final HotRunner runner = createHotRunner(
+          <FlutterDevice>[FakeFlutterDevice(FakeDevice())],
+          debuggingOptions: DebuggingOptions.enabled(BuildInfo.debug, buildRunner: true),
+          target: 'main.dart',
+          toolContext: FakeToolContext(
+            artifacts: Artifacts.test(),
+            fs: fileSystem,
+            platform: FakePlatform(),
+            processManager: processManager,
+          ),
+          analytics: fakeAnalytics,
+          hotRunnerConfig: failingTestingConfig,
+        );
+
+        expect((await runner.restart()).message, 'build_runner failed');
+        expect((await runner.restart(fullRestart: true)).message, 'build_runner failed');
+        expect(processManager, hasNoRemainingExpectations);
       });
 
       test('setupHotReload function fails', () async {

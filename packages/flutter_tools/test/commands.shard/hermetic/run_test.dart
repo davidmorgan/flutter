@@ -1707,6 +1707,29 @@ server:
     expect(options.debugLogsDirectoryPath, 'path/to/logs');
   });
 
+  for (final (List<String> args, bool featureEnabled, bool expected)
+      in <(List<String>, bool, bool)>[
+        (<String>[], true, true),
+        (<String>['--no-build-runner'], true, false),
+        (<String>[], false, false),
+        (<String>['--release'], true, true),
+        (<String>['--release', '--no-build-runner'], true, false),
+      ]) {
+    test('buildRunner is $expected with $args, feature enabled: $featureEnabled', () async {
+      final toolContext = FakeToolContext(fs: MemoryFileSystem.test());
+      final command = RunCommand(
+        context: TestRunCommandContext(
+          featureFlags: TestFeatureFlags(isBuildRunnerEnabled: featureEnabled),
+          toolContext: toolContext,
+        ),
+      );
+      final CommandRunner<void> runner = createTestCommandRunner(command);
+      await expectLater(() => runner.run(<String>['run', ...args]), throwsToolExit());
+
+      expect((await command.createDebuggingOptions()).buildRunner, expected);
+    });
+  }
+
   test('usingCISystem can also be set by environment LUCI_CI', () async {
     final toolContext = FakeToolContext(
       fs: MemoryFileSystem.test(),

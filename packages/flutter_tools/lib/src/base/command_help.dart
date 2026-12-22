@@ -91,6 +91,8 @@ class CommandHelp {
 
   late final CommandHelpOption g = _makeOption('g', 'Run source code generators.');
 
+  late final CommandHelpOption G = _makeOption('G', 'Turn build_runner on or off.');
+
   late final CommandHelpOption hWithDetails = _makeOption('h', 'Repeat this help message.');
 
   late final CommandHelpOption hWithoutDetails = _makeOption(

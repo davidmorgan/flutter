@@ -1096,6 +1096,46 @@ flutter:
     expect(await residentRunner.waitForAppToFinish(), 1);
   });
 
+  test('ResidentRunner runs build_runner and carries on if it fails', () async {
+    fs.file(fs.path.join('lib', 'main.dart')).createSync(recursive: true);
+    fs.file('pubspec.yaml').writeAsStringSync('name: my_app');
+    writePackageConfigFiles(
+      directory: fs.currentDirectory,
+      mainLibName: 'my_app',
+      devDependencies: <String>['build_runner'],
+    );
+    fakeVmServiceHost = FakeVmServiceHost(requests: <VmServiceExpectation>[]);
+    final processManager = FakeProcessManager.list(<FakeCommand>[
+      const FakeCommand(
+        command: <String>['Artifact.engineDartBinary', 'run', 'build_runner', 'build'],
+        exitCode: 1,
+      ),
+    ]);
+    residentRunner = createHotRunner(
+      <FlutterDevice>[flutterDevice],
+      stayResident: false,
+      debuggingOptions: DebuggingOptions.enabled(BuildInfo.debug, buildRunner: true),
+      target: 'main.dart',
+      analytics: fakeAnalytics,
+      toolContext: FakeToolContext(
+        artifacts: Artifacts.test(),
+        fs: fs,
+        logger: logger,
+        platform: FakePlatform(),
+        processManager: processManager,
+      ),
+    );
+    final residentCompiler = FakeResidentCompiler()
+      ..nextOutput = const CompilerOutput('foo', 1, <Uri>[]);
+    flutterDevice.generator = residentCompiler;
+
+    await residentRunner.run();
+
+    expect(processManager, hasNoRemainingExpectations);
+    expect(logger.errorText, contains('build_runner failed'));
+    expect(residentCompiler.recompileCalled, isTrue);
+  });
+
   test('ResidentRunner printHelpDetails hot runner', () {
     fakeVmServiceHost = FakeVmServiceHost(requests: <VmServiceExpectation>[]);
 

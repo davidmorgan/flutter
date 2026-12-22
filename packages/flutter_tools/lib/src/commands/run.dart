@@ -149,6 +149,9 @@ abstract class RunCommandBase<C extends RunCommandBaseContext> extends FlutterCo
     return WebRendererMode.fromDartDefines(dartDefines, useWasm: useWasm);
   }
 
+  /// Whether to run `build_runner` for apps that depend on it.
+  bool get runsBuildRunner => false;
+
   /// Create a debugging options instance for the current `run` or `drive` invocation.
   @visibleForTesting
   @protected
@@ -213,6 +216,7 @@ abstract class RunCommandBase<C extends RunCommandBaseContext> extends FlutterCo
         testFlag: testFlag,
         iosProfileDebugger: iosProfileDebugger,
         traceSystrace: traceSystrace,
+        buildRunner: runsBuildRunner,
       );
     } else {
       return DebuggingOptions.enabled(
@@ -263,6 +267,7 @@ abstract class RunCommandBase<C extends RunCommandBaseContext> extends FlutterCo
         debugLogsDirectoryPath: debugLogsDirectoryPath,
         enableDevTools: getValue(DebuggingOptionDescriptors.enableDevTools),
         ipv6: getValue(DebuggingOptionDescriptors.ipv6),
+        buildRunner: runsBuildRunner,
         printDtd: getValue(CommonOptions.printDtd),
         enableHcpp: explicitEnableHcpp,
         testFlag: testFlag,
@@ -351,6 +356,7 @@ class RunCommand extends RunCommandBase<RunCommandContext> {
       DebuggingOptionDescriptors.build,
       DebuggingOptionDescriptors.projectRoot,
       _hot,
+      _buildRunner,
       _resident,
       DebuggingOptionDescriptors.pidFile,
       DebuggingOptionDescriptors.reportReady,
@@ -367,6 +373,18 @@ class RunCommand extends RunCommandBase<RunCommandContext> {
         'is detected by looking for a Timeline event with the name '
         '"${Tracing.firstUsefulFrameEventName}". '
         "By default, the widgets library's binding takes care of sending this event.",
+  );
+
+  @override
+  bool get runsBuildRunner => _featureFlags.isEnabled(buildRunnerFeature) && getValue(_buildRunner);
+
+  static const _buildRunner = FlagOptionDescriptor(
+    name: 'build-runner',
+    defaultsTo: true,
+    help:
+        'Run build_runner at startup and before each hot reload and hot restart, '
+        'if the app depends on it. To turn off for all apps, pass '
+        '"--no-enable-build-runner" to "flutter config".',
   );
 
   static const _hot = FlagOptionDescriptor(

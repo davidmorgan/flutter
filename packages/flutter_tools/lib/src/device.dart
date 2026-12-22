@@ -1010,6 +1010,7 @@ class DebuggingOptions {
     this.testFlag = false,
     this.adbLogFiltering = true,
     this.iosProfileDebugger,
+    this.buildRunner = false,
   }) : debuggingEnabled = true;
 
   DebuggingOptions.disabled(
@@ -1031,6 +1032,7 @@ class DebuggingOptions {
     this.testFlag = false,
     this.iosProfileDebugger,
     this.traceSystrace = false,
+    this.buildRunner = false,
   }) : debuggingEnabled = false,
        adbLogFiltering = true,
        useTestFonts = false,
@@ -1106,7 +1108,11 @@ class DebuggingOptions {
     required this.printDtd,
     required this.adbLogFiltering,
     this.iosProfileDebugger,
-  }) : testFlag = false;
+  }) : testFlag = false,
+       buildRunner = false;
+
+  /// Whether to run `build_runner` for apps that depend on it.
+  final bool buildRunner;
 
   final bool debuggingEnabled;
 

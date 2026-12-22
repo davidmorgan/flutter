@@ -26,7 +26,9 @@ import 'package:test/fake.dart';
 import 'package:vm_service/vm_service.dart';
 
 import '../src/common.dart';
+import '../src/fake_process_manager.dart';
 import '../src/fakes.dart';
+import '../src/package_config.dart';
 import 'resident_runner_helpers.dart' show TestFlutterDeviceContext, createColdRunner;
 
 void main() {
@@ -114,6 +116,41 @@ void main() {
         toolContext: toolContext,
       );
       expect(mixedRunner.supportsRestart, false);
+    });
+
+    test('build_runner failure stops restart', () async {
+      final fs = MemoryFileSystem.test();
+      fs.file('pubspec.yaml').writeAsStringSync('name: my_app');
+      writePackageConfigFiles(
+        directory: fs.currentDirectory,
+        mainLibName: 'my_app',
+        devDependencies: <String>['build_runner'],
+      );
+      const command = <String>['Artifact.engineDartBinary', 'run', 'build_runner', 'build'];
+      final processManager = FakeProcessManager.list(<FakeCommand>[
+        const FakeCommand(command: command, exitCode: 1),
+        const FakeCommand(command: command),
+      ]);
+      final flutterDevice = FakeFlutterDevice(FakeDevice())..canRestart = true;
+      final ColdRunner runner = createColdRunner(
+        <FlutterDevice>[flutterDevice],
+        debuggingOptions: DebuggingOptions.disabled(BuildInfo.release, buildRunner: true),
+        stayResident: false,
+        target: 'main.dart',
+        toolContext: FakeToolContext(
+          artifacts: Artifacts.test(),
+          cache: FakeCache(fileSystem: fs, flutterRoot: '/flutter'),
+          fs: fs,
+          processManager: processManager,
+        ),
+      );
+
+      expect((await runner.restart(fullRestart: true)).message, 'build_runner failed');
+      expect(flutterDevice.performRestartCount, 0);
+
+      expect((await runner.restart(fullRestart: true)).isOk, isTrue);
+      expect(flutterDevice.performRestartCount, 1);
+      expect(processManager, hasNoRemainingExpectations);
     });
 
     test('restart invokes performRestart and handles ToolExit, Exception, and null', () async {

@@ -55,6 +55,8 @@ class ColdRunner extends ResidentRunner {
     Completer<void>? appStartedCompleter,
     String? route,
   }) async {
+    // The app might still compile if this fails, so carry on.
+    await buildRunner.run();
     try {
       for (final FlutterDevice? device in flutterDevices) {
         final int result = await device!.runCold(coldRunner: this, route: route);
@@ -154,6 +156,10 @@ class ColdRunner extends ResidentRunner {
       return OperationResult(1, 'A restart is already in progress.');
     }
     _isRestarting = true;
+    if (!await buildRunner.run()) {
+      _isRestarting = false;
+      return OperationResult(1, 'build_runner failed');
+    }
     final SystemClock systemClock = context.systemClock;
     final DateTime start = systemClock.now();
     final Status status = logger.startProgress(
