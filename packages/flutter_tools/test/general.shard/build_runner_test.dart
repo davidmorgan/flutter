@@ -16,17 +16,20 @@ import 'package:flutter_tools/src/build_runner.dart';
 
 import '../src/common.dart';
 import '../src/fake_process_manager.dart';
+import '../src/fakes.dart';
 
 void main() {
   late BufferLogger logger;
   late FakeProcessManager processManager;
   late FileSystem fileSystem;
+  late Duration buildTime;
   late Set<String> heldLocks;
 
   setUp(() {
     logger = BufferLogger.test();
     processManager = FakeProcessManager.empty();
     fileSystem = MemoryFileSystem.test();
+    buildTime = const Duration(seconds: 1);
     heldLocks = <String>{};
   });
 
@@ -53,6 +56,9 @@ void main() {
     packageConfig: fileSystem.file('$root/.dart_tool/package_config.json'),
     processManager: processManager,
     projectDirectory: fileSystem.directory('/app'),
+    stopwatchFactory: FakeStopwatchFactory(
+      stopwatches: <String, Stopwatch>{'buildRunner': FakeStopwatch()..elapsed = buildTime},
+    ),
   );
 
   void expectBuild({int exitCode = 0, String stdout = '', String stderr = ''}) {
@@ -227,6 +233,40 @@ Future<void> main() async {
 
     expect(await createBuildRunner().run(), isFalse);
     expect(logger.errorText, contains('--no-build-runner'));
+  });
+
+  group('slow build', () {
+    late BuildRunner buildRunner;
+
+    setUp(() {
+      buildTime = const Duration(seconds: 10);
+      writePackageGraph(<String, Object?>{
+        'devDependencies': <String>['build_runner'],
+      });
+      buildRunner = createBuildRunner();
+    });
+
+    test('at startup does not turn off builds', () async {
+      expectBuild();
+      await buildRunner.run();
+      expect(buildRunner.enabled, isTrue);
+    });
+
+    test('before a reload turns off builds', () async {
+      expectBuild();
+      expect(await buildRunner.run(isReload: true), isTrue);
+      expect(buildRunner.enabled, isFalse);
+      expect(logger.statusText, contains('Press "g" to run it'));
+    });
+
+    test('does not turn off builds if the user turned them on', () async {
+      buildRunner
+        ..toggle()
+        ..toggle();
+      expectBuild();
+      await buildRunner.run(isReload: true);
+      expect(buildRunner.enabled, isTrue);
+    });
   });
 
   test('leaves building to a running build_runner', () async {

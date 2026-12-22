@@ -24,6 +24,7 @@ class BuildRunner {
     required this.packageConfig,
     required this.processManager,
     required this.projectDirectory,
+    this.stopwatchFactory = const StopwatchFactory(),
   });
 
   final String appName;
@@ -34,8 +35,15 @@ class BuildRunner {
   final File packageConfig;
   final ProcessManager processManager;
   final Directory projectDirectory;
+  final StopwatchFactory stopwatchFactory;
+
+  /// Whether the user turned builds on, so slow builds don't turn them off.
+  var _keepOn = false;
 
   var _reportedAlreadyRunning = false;
+
+  /// If a build before a reload takes longer than this, turn builds off.
+  static const slowBuild = Duration(seconds: 3);
 
   /// Whether the app depends directly on `build_runner`.
   late final bool isUsed = _computeIsUsed();
@@ -56,6 +64,7 @@ class BuildRunner {
   /// Turns builds on or off for the rest of the session.
   void toggle() {
     enabled = !enabled;
+    _keepOn = enabled;
     logger.printStatus(
       enabled
           ? 'build_runner is on: builds run before each reload and restart.'
@@ -65,8 +74,11 @@ class BuildRunner {
 
   /// Builds if the app uses `build_runner` and builds are on or [evenIfOff].
   ///
+  /// If [isReload] and the build is slow, turns builds off. The user can turn
+  /// them on again.
+  ///
   /// Returns `false` if the build failed.
-  Future<bool> run({bool evenIfOff = false}) async {
+  Future<bool> run({bool evenIfOff = false, bool isReload = false}) async {
     if (!(enabled || evenIfOff) || !isUsed) {
       return true;
     }
@@ -80,8 +92,15 @@ class BuildRunner {
     }
     _reportedAlreadyRunning = false;
 
-    final stopwatch = Stopwatch()..start();
+    final Stopwatch stopwatch = stopwatchFactory.createStopwatch('buildRunner')..start();
     final String? failure = await _build();
+    if (isReload && stopwatch.elapsed > slowBuild && !_keepOn) {
+      enabled = false;
+      logger.printStatus(
+        'build_runner is slow for this app, so it will not run before each reload. '
+        'Press "g" to run it, or "G" to run it before each reload anyway.',
+      );
+    }
     if (failure != null) {
       final String elapsed = getElapsedAsMilliseconds(stopwatch.elapsed);
       logger.printError(

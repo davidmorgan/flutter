@@ -893,7 +893,7 @@ class HotRunner extends ResidentRunner {
       final timer = Stopwatch()..start();
 
       // Run source generation if needed.
-      if (!await buildRunner.run()) {
+      if (!await buildRunner.run(isReload: true)) {
         return OperationResult(1, 'build_runner failed');
       }
       await runSourceGenerators();
