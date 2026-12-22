@@ -24,6 +24,7 @@ import '../base/time.dart';
 import '../base/user_messages.dart';
 import '../base/utils.dart';
 import '../build_info.dart';
+import '../build_runner.dart';
 import '../bundle.dart' as bundle;
 import '../cache.dart';
 import '../context/tool_context.dart';
@@ -1396,6 +1397,21 @@ mixin PubAndToolingCommandMixin<C extends PubAndToolingCommandContext> on Flutte
     }
   }
 
+  /// Whether to run `build_runner` before this command, if the project uses it.
+  ///
+  /// Commands that override this usually return [runsBuildRunnerByDefault].
+  bool get runsBuildRunnerFirst => false;
+
+  /// Whether `build_runner` is not turned off, and this is not on CI.
+  ///
+  /// CI usually has its own step for `build_runner`, or checks in its output.
+  @protected
+  bool get runsBuildRunnerByDefault =>
+      context.featureFlags.isEnabled(buildRunnerFeature) &&
+      getValue(CommonOptions.buildRunner) &&
+      !usingCISystem &&
+      !context.toolContext.botDetector.isRunningOnBot;
+
   @override
   Future<void> afterCacheLockReleased(FlutterProject project) async {
     await super.afterCacheLockReleased(project);
@@ -1404,6 +1420,9 @@ mixin PubAndToolingCommandMixin<C extends PubAndToolingCommandContext> on Flutte
         project,
         releaseMode: getBuildMode().isRelease,
       );
+    }
+    if (runsBuildRunnerFirst && !await BuildRunner.forCommand(project, context.toolContext).run()) {
+      throwToolExit('build_runner failed.');
     }
   }
 

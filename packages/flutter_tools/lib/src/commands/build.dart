@@ -117,7 +117,11 @@ abstract class BuildSubCommand<C extends PubAndToolingCommandContext> extends Fl
   BuildSubCommand({required super.verboseHelp, super.outputPreferences, required super.context}) {
     requiresPubspecYaml();
     CommonOptions.fatalWarnings.addTo(argParser, verboseHelp: verboseHelp);
+    CommonOptions.buildRunner.addTo(argParser, verboseHelp: verboseHelp);
   }
+
+  @override
+  bool get runsBuildRunnerFirst => runsBuildRunnerByDefault;
 
   @protected
   Logger get logger => context.logger;

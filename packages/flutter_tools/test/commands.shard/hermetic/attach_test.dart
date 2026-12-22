@@ -1426,6 +1426,7 @@ void main() {
           'app-id',
           'pid-file',
           'track-widget-creation',
+          'build-runner',
         ]),
       );
       expect(

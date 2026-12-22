@@ -22,6 +22,7 @@ import '../daemon.dart';
 import '../device.dart';
 import '../device_port_forwarder.dart';
 import '../device_vm_service_discovery_for_attach.dart';
+import '../features.dart';
 import '../hook_runner.dart' show FlutterHookRunner;
 import '../ios/devices.dart';
 import '../ios/simulators.dart';
@@ -83,6 +84,7 @@ class AttachCommand extends FlutterCommand<AttachCommandContext>
     ]);
     argParser.addDescriptors(const <OptionDescriptor<Object?>>[
       CommonOptions.target,
+      CommonOptions.buildRunner,
       DebuggingOptionDescriptors.fuchsiaTargetModel,
       DebuggingOptionDescriptors.fuchsiaModule,
       CommonOptions.dartDefines,
@@ -388,6 +390,8 @@ known, it can be explicitly provided to attach via the command-line, e.g.
       adbLogFiltering:
           hasOption(DebuggingOptionDescriptors.adbLogFiltering) &&
           getValue(DebuggingOptionDescriptors.adbLogFiltering),
+      buildRunner:
+          context.featureFlags.isEnabled(buildRunnerFeature) && getValue(CommonOptions.buildRunner),
     );
 
     return buildInfo.isDebug

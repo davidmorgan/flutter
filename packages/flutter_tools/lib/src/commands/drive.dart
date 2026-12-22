@@ -68,6 +68,7 @@ class DriveCommand extends RunCommandBase<DriveCommandContext> {
       _publishPort,
       _keepAppRunning,
       _useExistingApp,
+      CommonOptions.buildRunner,
       _driver,
       DebuggingOptionDescriptors.build,
       _screenshot,
@@ -90,6 +91,12 @@ class DriveCommand extends RunCommandBase<DriveCommandContext> {
   );
 
   static const _kKeepAppRunning = 'keep-app-running';
+  @override
+  bool get runsBuildRunnerFirst =>
+      runsBuildRunnerByDefault &&
+      applicationBinaryPath == null &&
+      getValue(_useExistingApp) == null;
+
   static const _kUseExistingApp = 'use-existing-app';
 
   static const _keepAppRunning = FlagOptionDescriptor(

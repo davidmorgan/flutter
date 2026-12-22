@@ -97,6 +97,7 @@ class TestCommand extends FlutterCommand<TestCommandContext>
 
     argParser.addDescriptors(const <OptionDescriptor<Object?>>[
       CommonOptions.pub,
+      CommonOptions.buildRunner,
       BuildInfoOptions.frontendServerStarterPath,
       BuildInfoOptions.trackWidgetCreation,
       CommonOptions.enableExperiment,
@@ -145,6 +146,9 @@ class TestCommand extends FlutterCommand<TestCommandContext>
       _uninstall,
     ], verboseHelp: verboseHelp);
   }
+
+  @override
+  bool get runsBuildRunnerFirst => runsBuildRunnerByDefault;
 
   static const _experimentalFasterTesting = FlagOptionDescriptor(
     name: 'experimental-faster-testing',

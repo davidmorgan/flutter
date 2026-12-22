@@ -356,7 +356,7 @@ class RunCommand extends RunCommandBase<RunCommandContext> {
       DebuggingOptionDescriptors.build,
       DebuggingOptionDescriptors.projectRoot,
       _hot,
-      _buildRunner,
+      CommonOptions.buildRunner,
       _resident,
       DebuggingOptionDescriptors.pidFile,
       DebuggingOptionDescriptors.reportReady,
@@ -376,16 +376,8 @@ class RunCommand extends RunCommandBase<RunCommandContext> {
   );
 
   @override
-  bool get runsBuildRunner => _featureFlags.isEnabled(buildRunnerFeature) && getValue(_buildRunner);
-
-  static const _buildRunner = FlagOptionDescriptor(
-    name: 'build-runner',
-    defaultsTo: true,
-    help:
-        'Run build_runner at startup and before each hot reload and hot restart, '
-        'if the app depends on it. To turn off for all apps, pass '
-        '"--no-enable-build-runner" to "flutter config".',
-  );
+  bool get runsBuildRunner =>
+      _featureFlags.isEnabled(buildRunnerFeature) && getValue(CommonOptions.buildRunner);
 
   static const _hot = FlagOptionDescriptor(
     name: 'hot',

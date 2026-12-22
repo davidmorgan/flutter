@@ -1136,6 +1136,36 @@ flutter:
     expect(residentCompiler.recompileCalled, isTrue);
   });
 
+  test('ResidentRunner does not run build_runner on attach', () async {
+    fs.file('pubspec.yaml').writeAsStringSync('name: my_app');
+    writePackageConfigFiles(
+      directory: fs.currentDirectory,
+      mainLibName: 'my_app',
+      packages: <String, String>{'build_runner': 'build_runner'},
+      devDependencies: <String>['build_runner'],
+    );
+    fakeVmServiceHost = FakeVmServiceHost(requests: <VmServiceExpectation>[listViews, listViews]);
+    residentRunner = createHotRunner(
+      <FlutterDevice>[flutterDevice],
+      stayResident: false,
+      debuggingOptions: DebuggingOptions.enabled(BuildInfo.debug, buildRunner: true),
+      target: 'main.dart',
+      analytics: fakeAnalytics,
+      toolContext: FakeToolContext(
+        artifacts: Artifacts.test(),
+        fs: fs,
+        logger: logger,
+        platform: FakePlatform(),
+        // Fails if any process is started.
+        processManager: FakeProcessManager.empty(),
+      ),
+    );
+
+    expect(await residentRunner.attach(), 0);
+    expect(residentRunner.buildRunner.isUsed, isTrue);
+    expect(logger.statusText, isNot(contains('build_runner')));
+  });
+
   test('ResidentRunner printHelpDetails hot runner', () {
     fakeVmServiceHost = FakeVmServiceHost(requests: <VmServiceExpectation>[]);
 

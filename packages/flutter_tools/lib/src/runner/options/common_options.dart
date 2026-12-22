@@ -16,6 +16,15 @@ abstract final class CommonOptions {
     help: 'Enable a set of CI-specific test debug settings.',
   );
 
+  static const buildRunner = FlagOptionDescriptor(
+    name: 'build-runner',
+    defaultsTo: true,
+    help:
+        'Run build_runner first, if the project depends on it, and before each hot '
+        'reload and hot restart. To turn off for all projects, pass '
+        '"--no-enable-build-runner" to "flutter config".',
+  );
+
   static const treeShakeIcons = FlagOptionDescriptor(
     name: 'tree-shake-icons',
     defaultsTo: true,

@@ -31,6 +31,7 @@ import 'package:flutter_tools/src/context/tool_context.dart';
 import 'package:flutter_tools/src/dart/pub.dart';
 import 'package:flutter_tools/src/device.dart';
 import 'package:flutter_tools/src/drive/drive_service.dart';
+import 'package:flutter_tools/src/features.dart';
 import 'package:flutter_tools/src/flutter_application_package.dart';
 import 'package:flutter_tools/src/hook_runner.dart';
 import 'package:flutter_tools/src/ios/application_package.dart';
@@ -74,6 +75,7 @@ void main() {
   _TestDriveCommandContext createDriveContext({
     ApplicationPackageFactory? applicationPackageFactory,
     DeviceManager? deviceManager,
+    FeatureFlags? featureFlags,
     ProcessManager? processManager,
     Pub? pub,
     Signals? signalsOverride,
@@ -84,6 +86,7 @@ void main() {
     buildTargets: const BuildTargetsImpl(),
     deviceManager: deviceManager ?? fakeDeviceManager,
     devtoolsLauncher: FakeDevtoolsLauncher(),
+    featureFlags: featureFlags,
     pub: pub,
     toolContext: createToolContext(
       processManager: processManager,
@@ -143,6 +146,28 @@ void main() {
     expect(capturingDriverService.lastSpec?.driverPort, 4444);
     expect(capturingDriverService.lastSpec?.browserDimension, <String>['1600', '1024']);
   });
+
+  for (final (List<String> args, bool expected) in <(List<String>, bool)>[
+    (<String>[], true),
+    (<String>['--no-build-runner'], false),
+    (<String>['--use-existing-app=http://localhost:1234'], false),
+    (<String>['--use-application-binary=app.apk'], false),
+  ]) {
+    test('runsBuildRunnerFirst is $expected with $args', () async {
+      final command = DriveCommand(
+        context: createDriveContext(
+          featureFlags: TestFeatureFlags(isBuildRunnerEnabled: true),
+          processManager: FakeProcessManager.empty(),
+        ),
+      );
+      // Parses the arguments, then exits because there is no pubspec.yaml.
+      await expectLater(
+        () => createCommandRunner(command).run(<String>['drive', '--no-pub', ...args]),
+        throwsToolExit(),
+      );
+      expect(command.runsBuildRunnerFirst, expected);
+    });
+  }
 
   test('fails if the specified --target is not found', () async {
     final command = DriveCommand(
@@ -1224,6 +1249,7 @@ class _TestDriveCommandContext extends TestPubAndTargetDevicesCommandContext
     required this.buildTargets,
     required super.deviceManager,
     required this.devtoolsLauncher,
+    super.featureFlags,
     super.pub,
     required ToolContext super.toolContext,
   });

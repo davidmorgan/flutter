@@ -6,12 +6,15 @@ import 'dart:convert';
 
 import 'package:process/process.dart';
 
+import 'artifacts.dart';
 import 'base/error_handling_io.dart';
 import 'base/file_system.dart';
 import 'base/io.dart';
 import 'base/logger.dart';
 import 'base/utils.dart';
+import 'context/tool_context.dart';
 import 'package_graph.dart';
+import 'project.dart';
 
 /// Runs `build_runner` for apps that depend on it.
 class BuildRunner {
@@ -24,9 +27,25 @@ class BuildRunner {
     required this.packageConfig,
     required this.processManager,
     required this.projectDirectory,
+    this.canToggle = true,
   });
 
+  BuildRunner.forCommand(FlutterProject project, ToolContext context)
+    : this(
+        appName: project.manifest.appName,
+        canToggle: false,
+        dartBinary: context.artifacts.getArtifactPath(Artifact.engineDartBinary),
+        enabled: true,
+        logger: context.logger,
+        packageConfig: project.packageConfig,
+        processManager: context.processManager,
+        projectDirectory: project.directory,
+      );
+
   final String appName;
+
+  /// Whether "G" turns builds on and off.
+  final bool canToggle;
   final String dartBinary;
   bool enabled;
   final bool Function(File) isLocked;
@@ -85,7 +104,7 @@ class BuildRunner {
     if (failure != null) {
       final String elapsed = getElapsedAsMilliseconds(stopwatch.elapsed);
       logger.printError(
-        'build_runner failed after $elapsed. To run without it: $turnOffHelp.\n$failure',
+        'build_runner failed after $elapsed. To run without it: $_turnOffHelp.\n$failure',
       );
       return false;
     }
@@ -93,13 +112,15 @@ class BuildRunner {
   }
 
   /// Ways to turn off builds. An IDE can't send "G".
-  static const turnOffHelp =
-      'press "G", pass "--no-build-runner", or run '
+  String get _turnOffHelp =>
+      '${canToggle ? 'press "G", ' : ''}pass "--no-build-runner", or run '
       '"flutter config --no-enable-build-runner"';
 
   /// Builds, then returns the output if the build failed or `null` if not.
   Future<String?> _build() async {
-    Status status = logger.startProgress('Running build_runner ("G" turns it off)...');
+    Status status = logger.startProgress(
+      'Running build_runner${canToggle ? ' ("G" turns it off)' : ''}...',
+    );
     try {
       final Process process = await processManager.start(<String>[
         dartBinary,
