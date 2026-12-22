@@ -5,6 +5,7 @@
 import 'dart:convert';
 
 import 'package:process/process.dart';
+import 'package:pub_semver/pub_semver.dart';
 
 import 'base/error_handling_io.dart';
 import 'base/file_system.dart';
@@ -19,6 +20,7 @@ class BuildRunner {
     required this.appName,
     required this.dartBinary,
     required this.enabled,
+    this.isListening = isListeningOnLoopback,
     this.isLocked = isLockedByAnotherProcess,
     required this.logger,
     required this.packageConfig,
@@ -29,6 +31,7 @@ class BuildRunner {
   final String appName;
   final String dartBinary;
   bool enabled;
+  final Future<bool> Function(int port) isListening;
   final bool Function(File) isLocked;
   final Logger logger;
   final File packageConfig;
@@ -53,6 +56,68 @@ class BuildRunner {
     }
   }
 
+  /// The version of `build_runner` that the app uses, or `null` if unknown.
+  late final Version? _version = _readVersion();
+
+  Version? _readVersion() {
+    try {
+      final Object? graph = json.decode(
+        packageConfig.parent.childFile('package_graph.json').readAsStringSync(),
+      );
+      if (graph case {'packages': final List<Object?> packages}) {
+        for (final package in packages) {
+          if (package case {'name': 'build_runner', 'version': final String version}) {
+            return Version.parse(version);
+          }
+        }
+      }
+    } on FileSystemException {
+      // Unknown.
+    } on FormatException {
+      // Unknown.
+    }
+    return null;
+  }
+
+  /// Whether `build` has `--keep-running`.
+  bool get _hasKeepRunning => switch (_version) {
+    final Version version => version >= Version(2, 18, 0, pre: 'wip'),
+    null => false,
+  };
+
+  /// Whether the running `build_runner` was left by `build --keep-running` with
+  /// no other options, so another such build uses it instead of stopping it.
+  Future<bool> _canUseRunningProcess() async {
+    if (!_hasKeepRunning) {
+      return false;
+    }
+    final File file = _lockDirectory(projectDirectory).childFile('server.json');
+    try {
+      final Object? info = json.decode(
+        ErrorHandlingFileSystem.noExitOnFailure(file.readAsStringSync),
+      );
+      // The file is left behind if the process crashes, so check the port.
+      return switch (info) {
+        {'port': final int port, 'arguments': ['build']} => await isListening(port),
+        _ => false,
+      };
+    } on FileSystemException {
+      return false;
+    } on FormatException {
+      return false;
+    }
+  }
+
+  static Future<bool> isListeningOnLoopback(int port) async {
+    try {
+      final Socket socket = await Socket.connect(InternetAddress.loopbackIPv4, port);
+      socket.destroy();
+      return true;
+    } on SocketException {
+      return false;
+    }
+  }
+
   /// Turns builds on or off for the rest of the session.
   void toggle() {
     enabled = !enabled;
@@ -71,7 +136,7 @@ class BuildRunner {
       return true;
     }
     // A new `build_runner` makes a running `watch` exit, so don't start one.
-    if (_lockFiles.any(isLocked)) {
+    if (_lockFiles.any(isLocked) && !await _canUseRunningProcess()) {
       if (!_reportedAlreadyRunning) {
         logger.printStatus('build_runner is already running; leaving builds to it.');
         _reportedAlreadyRunning = true;
@@ -106,6 +171,7 @@ class BuildRunner {
         'run',
         'build_runner',
         'build',
+        if (_hasKeepRunning) '--keep-running',
       ], workingDirectory: projectDirectory.path);
       final output = StringBuffer();
       var compilingBuilders = false;

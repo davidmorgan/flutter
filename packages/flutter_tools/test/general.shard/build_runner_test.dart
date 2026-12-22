@@ -22,12 +22,16 @@ void main() {
   late FakeProcessManager processManager;
   late FileSystem fileSystem;
   late Set<String> heldLocks;
+  late Set<int> listeningPorts;
+  late String version;
 
   setUp(() {
     logger = BufferLogger.test();
     processManager = FakeProcessManager.empty();
     fileSystem = MemoryFileSystem.test();
     heldLocks = <String>{};
+    listeningPorts = <int>{};
+    version = '2.17.2';
   });
 
   void writePackageGraph(Map<String, Object?> appPackage, {String root = '/app'}) {
@@ -39,6 +43,7 @@ void main() {
           'roots': <String>['app'],
           'packages': <Object?>[
             <String, Object?>{'name': 'app', ...appPackage},
+            <String, Object?>{'name': 'build_runner', 'version': version},
           ],
         }),
       );
@@ -48,6 +53,7 @@ void main() {
     appName: 'app',
     dartBinary: 'dart',
     enabled: enabled,
+    isListening: (int port) async => listeningPorts.contains(port),
     isLocked: (File file) => heldLocks.contains(file.path),
     logger: logger,
     packageConfig: fileSystem.file('$root/.dart_tool/package_config.json'),
@@ -55,10 +61,15 @@ void main() {
     projectDirectory: fileSystem.directory('/app'),
   );
 
-  void expectBuild({int exitCode = 0, String stdout = '', String stderr = ''}) {
+  void expectBuild({
+    List<String> options = const <String>[],
+    int exitCode = 0,
+    String stdout = '',
+    String stderr = '',
+  }) {
     processManager.addCommand(
       FakeCommand(
-        command: const <String>['dart', 'run', 'build_runner', 'build'],
+        command: <String>['dart', 'run', 'build_runner', 'build', ...options],
         workingDirectory: '/app',
         exitCode: exitCode,
         stdout: stdout,
@@ -227,6 +238,59 @@ Future<void> main() async {
 
     expect(await createBuildRunner().run(), isFalse);
     expect(logger.errorText, contains('--no-build-runner'));
+  });
+
+  test('leaves a process running if build_runner supports it', () async {
+    version = '2.18.0';
+    writePackageGraph(<String, Object?>{
+      'devDependencies': <String>['build_runner'],
+    });
+    expectBuild(options: <String>['--keep-running']);
+
+    expect(await createBuildRunner().run(), isTrue);
+    expect(processManager, hasNoRemainingExpectations);
+  });
+
+  group('running build_runner', () {
+    late BuildRunner buildRunner;
+
+    setUp(() {
+      version = '2.18.0';
+      writePackageGraph(<String, Object?>{
+        'devDependencies': <String>['build_runner'],
+      });
+      heldLocks.add('/app/.dart_tool/build/lock/build_runner.lock');
+      buildRunner = createBuildRunner();
+    });
+
+    void writeServerInfo(List<String> arguments) =>
+        fileSystem.file('/app/.dart_tool/build/lock/server.json')
+          ..createSync(recursive: true)
+          ..writeAsStringSync(json.encode(<String, Object?>{'port': 1234, 'arguments': arguments}));
+
+    test('left by a build is used', () async {
+      writeServerInfo(<String>['build']);
+      listeningPorts.add(1234);
+      expectBuild(options: <String>['--keep-running']);
+
+      expect(await buildRunner.run(), isTrue);
+      expect(processManager, hasNoRemainingExpectations);
+    });
+
+    test('left by a build with other options is not replaced', () async {
+      writeServerInfo(<String>['build', '--release']);
+      listeningPorts.add(1234);
+
+      expect(await buildRunner.run(), isTrue);
+      expect(logger.statusText, contains('already running'));
+    });
+
+    test('is not replaced if server.json is stale', () async {
+      writeServerInfo(<String>['build']);
+
+      expect(await buildRunner.run(), isTrue);
+      expect(logger.statusText, contains('already running'));
+    });
   });
 
   test('leaves building to a running build_runner', () async {
