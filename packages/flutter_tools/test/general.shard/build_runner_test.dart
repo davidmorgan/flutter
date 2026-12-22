@@ -22,12 +22,14 @@ void main() {
   late FakeProcessManager processManager;
   late FileSystem fileSystem;
   late Set<String> heldLocks;
+  late String version;
 
   setUp(() {
     logger = BufferLogger.test();
     processManager = FakeProcessManager.empty();
     fileSystem = MemoryFileSystem.test();
     heldLocks = <String>{};
+    version = '2.17.2';
   });
 
   void writePackageGraph(Map<String, Object?> appPackage, {String root = '/app'}) {
@@ -39,6 +41,7 @@ void main() {
           'roots': <String>['app'],
           'packages': <Object?>[
             <String, Object?>{'name': 'app', ...appPackage},
+            <String, Object?>{'name': 'build_runner', 'version': version},
           ],
         }),
       );
@@ -55,10 +58,15 @@ void main() {
     projectDirectory: fileSystem.directory('/app'),
   );
 
-  void expectBuild({int exitCode = 0, String stdout = '', String stderr = ''}) {
+  void expectBuild({
+    List<String> options = const <String>[],
+    int exitCode = 0,
+    String stdout = '',
+    String stderr = '',
+  }) {
     processManager.addCommand(
       FakeCommand(
-        command: const <String>['dart', 'run', 'build_runner', 'build'],
+        command: <String>['dart', 'run', 'build_runner', 'build', ...options],
         workingDirectory: '/app',
         exitCode: exitCode,
         stdout: stdout,
@@ -227,6 +235,86 @@ Future<void> main() async {
 
     expect(await createBuildRunner().run(), isFalse);
     expect(logger.errorText, contains('--no-build-runner'));
+  });
+
+  group('with JSON output', () {
+    late BuildRunner buildRunner;
+
+    setUp(() {
+      version = '2.18.0';
+      writePackageGraph(<String, Object?>{
+        'devDependencies': <String>['build_runner'],
+      });
+      buildRunner = createBuildRunner();
+    });
+
+    void expectJsonBuild(List<Map<String, Object?>> events, {int exitCode = 0}) => expectBuild(
+      options: <String>['--json'],
+      stdout: events.map((Map<String, Object?> e) => '${json.encode(e)}\n').join(),
+      exitCode: exitCode,
+    );
+
+    test('shows each activity once', () async {
+      expectJsonBuild(<Map<String, Object?>>[
+        <String, Object?>{'event': 'start', 'formatVersion': 1},
+        <String, Object?>{'event': 'progress', 'activity': 'compile'},
+        for (final done in <int>[0, 1, 2])
+          <String, Object?>{
+            'event': 'progress',
+            'activity': 'build',
+            'builder': 'freezed',
+            'done': done,
+            'total': 2,
+          },
+        <String, Object?>{'event': 'from the future'},
+        <String, Object?>{'event': 'result', 'success': true, 'errors': <String>[]},
+      ]);
+
+      expect(await buildRunner.run(), isTrue);
+      expect('Compiling builders'.allMatches(logger.statusText), hasLength(1));
+      expect('freezed'.allMatches(logger.statusText), hasLength(1));
+      expect(logger.statusText, isNot(contains('event')));
+    });
+
+    test('shows warnings', () async {
+      expectJsonBuild(<Map<String, Object?>>[
+        <String, Object?>{'event': 'log', 'level': 'WARNING', 'message': 'old syntax'},
+        <String, Object?>{'event': 'result', 'success': true, 'errors': <String>[]},
+      ]);
+
+      expect(await buildRunner.run(), isTrue);
+      expect(logger.warningText, contains('old syntax'));
+    });
+
+    test('failed build without a result prints everything', () async {
+      expectJsonBuild(<Map<String, Object?>>[
+        <String, Object?>{
+          'event': 'log',
+          'level': 'SEVERE',
+          'message': 'crashed',
+          'error': 'cause',
+          'stackTrace': 'at main',
+        },
+      ], exitCode: 1);
+
+      expect(await buildRunner.run(), isFalse);
+      expect(logger.errorText, stringContainsInOrder(<String>['crashed', 'cause', 'at main']));
+    });
+
+    test('failed build prints only errors', () async {
+      expectJsonBuild(<Map<String, Object?>>[
+        <String, Object?>{'event': 'log', 'level': 'INFO', 'message': 'detail'},
+        <String, Object?>{
+          'event': 'result',
+          'success': false,
+          'errors': <String>['bad annotation'],
+        },
+      ], exitCode: 1);
+
+      expect(await buildRunner.run(), isFalse);
+      expect(logger.errorText, contains('bad annotation'));
+      expect(logger.errorText, isNot(contains('detail')));
+    });
   });
 
   test('leaves building to a running build_runner', () async {

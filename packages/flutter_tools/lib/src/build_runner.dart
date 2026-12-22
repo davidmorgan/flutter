@@ -5,6 +5,7 @@
 import 'dart:convert';
 
 import 'package:process/process.dart';
+import 'package:pub_semver/pub_semver.dart';
 
 import 'base/error_handling_io.dart';
 import 'base/file_system.dart';
@@ -53,6 +54,35 @@ class BuildRunner {
     }
   }
 
+  /// The version of `build_runner` that the app uses, or `null` if unknown.
+  late final Version? _version = _readVersion();
+
+  Version? _readVersion() {
+    try {
+      final Object? graph = json.decode(
+        packageConfig.parent.childFile('package_graph.json').readAsStringSync(),
+      );
+      if (graph case {'packages': final List<Object?> packages}) {
+        for (final package in packages) {
+          if (package case {'name': 'build_runner', 'version': final String version}) {
+            return Version.parse(version);
+          }
+        }
+      }
+    } on FileSystemException {
+      // Unknown.
+    } on FormatException {
+      // Unknown.
+    }
+    return null;
+  }
+
+  /// Whether `build` has `--json`.
+  bool get _hasJson => switch (_version) {
+    final Version version => version >= Version(2, 18, 0, pre: 'wip'),
+    null => false,
+  };
+
   /// Turns builds on or off for the rest of the session.
   void toggle() {
     enabled = !enabled;
@@ -99,6 +129,7 @@ class BuildRunner {
 
   /// Builds, then returns the output if the build failed or `null` if not.
   Future<String?> _build() async {
+    final warnings = <String>[];
     Status status = logger.startProgress('Running build_runner ("G" turns it off)...');
     try {
       final Process process = await processManager.start(<String>[
@@ -106,17 +137,53 @@ class BuildRunner {
         'run',
         'build_runner',
         'build',
+        if (_hasJson) '--json',
       ], workingDirectory: projectDirectory.path);
       final output = StringBuffer();
-      var compilingBuilders = false;
+      final errors = <String>[];
+      String? activity;
+      void showActivity(String newActivity) {
+        if (activity == newActivity) {
+          return;
+        }
+        activity = newActivity;
+        status.cancel();
+        status = logger.startProgress(newActivity);
+      }
+
+      const compiling =
+          'Compiling builders for build_runner. This is slow, but only needed when they change...';
       void onLine(String line) {
-        output.writeln(line);
-        if (!compilingBuilders && line.contains(_compilingBuilders)) {
-          compilingBuilders = true;
-          status.cancel();
-          status = logger.startProgress(
-            'Compiling builders for build_runner. This is slow, but only needed when they change...',
-          );
+        if (_hasJson) {
+          switch (_decode(line)) {
+            case {'event': 'progress', 'activity': 'compile'}:
+              showActivity(compiling);
+            case {'event': 'progress', 'activity': 'build', 'builder': final String builder}:
+              showActivity('Running build_runner: $builder...');
+            case {'event': 'log', 'message': final String message} &&
+                final Map<String, Object?> log:
+              if (log['level'] == 'WARNING') {
+                warnings.add(message);
+              }
+              output.writeln(message);
+              for (final detail in <String>['error', 'stackTrace']) {
+                if (log[detail] case final String value) {
+                  output.writeln(value);
+                }
+              }
+            case {'event': 'result', 'errors': final List<Object?> resultErrors}:
+              errors.addAll(resultErrors.map((Object? e) => '$e'));
+            case {'event': String()}:
+              // Not needed, or from a later version.
+              break;
+            default:
+              output.writeln(line);
+          }
+        } else {
+          output.writeln(line);
+          if (line.contains(_compilingBuilders)) {
+            showActivity(compiling);
+          }
         }
       }
 
@@ -124,14 +191,27 @@ class BuildRunner {
         for (final Stream<List<int>> stream in <Stream<List<int>>>[process.stdout, process.stderr])
           stream.transform(utf8.decoder).transform(const LineSplitter()).forEach(onLine),
       ]);
-      return await process.exitCode == 0 ? null : '$output';
+      if (await process.exitCode == 0) {
+        return null;
+      }
+      // If it didn't report errors then show everything.
+      return errors.isEmpty ? '$output' : errors.join('\n');
     } finally {
       status.stop();
+      warnings.forEach(logger.printWarning);
     }
   }
 
-  /// In the output of released versions of `build_runner`, from 2.10.5, when
-  /// they start to compile builders.
+  static Object? _decode(String line) {
+    try {
+      return json.decode(line);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// In the output of versions of `build_runner` without `--json`, from 2.10.5,
+  /// when they start to compile builders.
   static const _compilingBuilders = 'compiling builders';
 
   List<File> get _lockFiles => <File>[
